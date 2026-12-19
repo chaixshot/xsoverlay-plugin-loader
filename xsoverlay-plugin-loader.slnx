@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="third-party/Harmony/Lib.Harmony.Ref/Lib.Harmony.Ref.csproj" />
+  <Project Path="third-party/Harmony/Lib.Harmony/Lib.Harmony.csproj" />
+  <Project Path="xsoverlay-plugin-loader.csproj" />
+</Solution>

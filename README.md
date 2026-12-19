@@ -1,0 +1,133 @@
+# xsoverlay-plugin-loader
+
+A native C# / .NET 10 plugin loader and bootstrap framework for [XSOverlay](https://store.steampowered.com/app/1173510/XSOverlay/).
+
+`xsoverlay-plugin-loader` provides a modular foundation for building and running C# plugins in XSOverlay with built-in logging, configuration management, assembly resolution, and embedded Harmony patching support.
+
+---
+
+## 🚀 Features
+
+- **Native C# Bootstrap**: Replaces `XSOverlay.App.dll` at runtime and safely chain-loads the original `XSOverlay.App.Original.dll`.
+- **Automatic Plugin Discovery**: Scans and loads all plugin `.dll` files inside the `./plugins` directory recursively.
+- **Embedded Harmony Support**: Embeds and resolves `0Harmony.dll` out-of-the-box so plugins can apply runtime patches without extra assembly dependencies.
+- **Attribute-Driven Metadata**: Plugins declare GUID, Name, and Version using the `[XSOverlayPlugin]` attribute.
+- **Unified PluginContext**: Centralized metadata tracking across the loader, logging, and configuration services.
+- **Logger API**: Thread-safe file logging (`./plugins/logs/{guid}.log`), formatted console output, log levels (`Info`, `Warning`, `Debug`, `Error`), and debug console function key hooks (`[F1]-[F12]`).
+- **ConfigFile API**: Type-safe configuration binding (`ConfigEntry<T>`), comment generation, automatic disk persistence, and file-watching with live reloading.
+
+---
+
+## 🛠️ Writing a Plugin
+
+To create a plugin for XSOverlay, reference `xsoverlay-plugin-loader.dll` and `0Harmony.dll` in your C# project.
+
+### Example Plugin
+
+```csharp
+using HarmonyLib;
+using xsoverlay_plugin_loader;
+
+namespace MyXSOverlayPlugin
+{
+    public static class MyPluginInfo
+    {
+        public const string GUID = "com.author.myplugin";
+        public const string NAME = "My XSOverlay Plugin";
+        public const string VERSION = "1.0.0";
+    }
+
+    [XSOverlayPlugin(MyPluginInfo.GUID, MyPluginInfo.NAME, MyPluginInfo.VERSION)]
+    public class Plugin
+    {
+        private static readonly Harmony harmony = new(MyPluginInfo.GUID);
+        public static ConfigFile Config { get; private set; }
+
+        public static void Awake()
+        {
+            // Initialize logging (automatically uses metadata from [XSOverlayPlugin])
+            Logger.Create();
+            Logger.Info("Plugin initialization started!");
+
+            // Handle console function keys (F1-F12)
+            Logger.OnFunctionKeyPressed = key =>
+            {
+                if (key == ConsoleKey.F5)
+                {
+                    Logger.Info("F5 pressed -> custom action");
+                }
+            };
+
+            // Initialize configuration (automatically binds to ./plugins/configs/{guid}.cfg)
+            Config = new ConfigFile();
+            var enableFeature = Config.Bind("General", "EnableFeature", true, "Enable or disable feature");
+            Config.StartWatching();
+
+            // Apply Harmony patches
+            harmony.PatchAll();
+
+            Logger.Info("Plugin loaded successfully!");
+        }
+    }
+}
+```
+
+---
+
+## 📁 Directory Structure
+
+When installed into XSOverlay (`Steam\steamapps\common\XSOverlay\Modules\ApplicationCore`), the plugin loader operates using the following folder layout:
+
+```text
+XSOverlay\Modules\ApplicationCore\
+├── XSOverlay.App.dll              # xsoverlay-plugin-loader binary (replaces original)
+├── XSOverlay.App.Original.dll     # Original XSOverlay application binary
+└── plugins\
+    ├── MyPlugin.dll               # Plugin assemblies
+    ├── configs\
+    │   └── com.author.myplugin.cfg# Auto-generated configuration files
+    └── logs\
+        ├── xsoverlay_plugin_loader.log # Loader execution log
+        └── com.author.myplugin.log    # Plugin log files
+```
+
+---
+
+## 📦 Installation
+
+### Automatic Installation
+
+1. Build or download the loader release package.
+2. Extract the contents to any folder.
+3. Run `auto-patch.bat` (or `auto-patch.ps1`). The script will automatically locate your Steam installation of XSOverlay, backup `XSOverlay.App.dll` to `XSOverlay.App.Original.dll`, and deploy the loader.
+
+### Manual Installation
+
+1. Navigate to your XSOverlay installation folder: `Steam\steamapps\common\XSOverlay\Modules\ApplicationCore`
+2. Ensure XSOverlay is closed before proceeding.
+3. Rename the original `XSOverlay.App.dll` to `XSOverlay.App.Original.dll` (**do not delete it**).
+4. Copy `xsoverlay-plugin-loader.dll` into the folder and rename it to `XSOverlay.App.dll`.
+5. Create a `plugins` directory inside `ApplicationCore`.
+6. Drop your plugin `.dll` files into the `plugins` folder.
+7. Copy untrimmed .NET 10 runtime DLLs: `%ProgramFiles%\dotnet\shared\Microsoft.NETCore.App\10.0.*` on your system, copy all `*.dll` files from the latest `10.0.x` folder into `XSOverlay\Modules\ApplicationCore`.
+
+---
+
+## 🔨 Building From Source
+
+### Prerequisites
+
+- [.NET 10.0 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or later
+- Visual Studio 2026 / Visual Studio Code / Rider
+
+### Build Command
+
+```bash
+dotnet build xsoverlay-plugin-loader.csproj -c Release
+```
+
+---
+
+## Credits
+- **[XSOverlay](https://store.steampowered.com/app/1173510/XSOverlay/):** The original application by Xiexe.
+- **[Harmony](https://github.com/pardeike/harmony):** A library for patching, replacing and decorating .NET and Mono methods during runtime.

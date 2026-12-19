@@ -1,0 +1,107 @@
+using System;
+using System.Collections.Concurrent;
+using System.Reflection;
+
+namespace xsoverlay_plugin_loader
+{
+    [AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = false)]
+    public class XSOverlayPluginAttribute(string guid, string name, string version) : Attribute
+    {
+        public string Guid { get; } = guid;
+        public string Name { get; } = name;
+        public string Version { get; } = version;
+    }
+
+    [AttributeUsage(AttributeTargets.Class, Inherited = true, AllowMultiple = true)]
+    public class XSOverlayDependencyAttribute(string dependencyGuid, bool optional = false) : Attribute
+    {
+        public string DependencyGuid { get; } = dependencyGuid;
+        public bool Optional { get; } = optional;
+    }
+
+    public static class PluginContext
+    {
+        private static string pluginName = "Plugin";
+        private static string pluginVersion = "1.0.0";
+        private static string pluginGuid = "plugin";
+
+        public static string PluginName
+        {
+            get => pluginName;
+            set => pluginName = string.IsNullOrEmpty(value) ? "Plugin" : value;
+        }
+
+        public static string PluginVersion
+        {
+            get => pluginVersion;
+            set => pluginVersion = string.IsNullOrEmpty(value) ? "1.0.0" : value;
+        }
+
+        public static string PluginGuid
+        {
+            get => pluginGuid;
+            set => pluginGuid = string.IsNullOrEmpty(value) ? "plugin" : value;
+        }
+
+        private static readonly ConcurrentDictionary<Assembly, (string guid, string name, string version)> assemblyPluginInfoCache = new();
+
+        public static (string guid, string name, string version) GetPluginInfoForAssembly(Assembly? assembly)
+        {
+            if (assembly == null)
+                return (PluginGuid, PluginName, PluginVersion);
+
+            if (assemblyPluginInfoCache.TryGetValue(assembly, out var cached))
+                return cached;
+
+            string guid = PluginGuid;
+            string name = PluginName;
+            string version = PluginVersion;
+
+            try
+            {
+                foreach (var type in assembly.GetTypes())
+                {
+                    var attr = type.GetCustomAttribute<XSOverlayPluginAttribute>();
+                    if (attr != null)
+                    {
+                        guid = attr.Guid;
+                        name = attr.Name;
+                        version = attr.Version;
+                        break;
+                    }
+                }
+            }
+            catch
+            {
+                // Fallback if type loading throws
+            }
+
+            var info = (guid, name, version);
+            assemblyPluginInfoCache[assembly] = info;
+            return info;
+        }
+
+        public static (string guid, string name, string version) GetCallingPluginInfo()
+        {
+            Assembly? targetAssembly = null;
+            var stackTrace = new System.Diagnostics.StackTrace();
+            foreach (var frame in stackTrace.GetFrames())
+            {
+                var method = frame.GetMethod();
+                var asm = method?.DeclaringType?.Assembly;
+                if (asm != null && asm != typeof(PluginContext).Assembly && asm != typeof(Logger).Assembly && asm != typeof(ConfigFile).Assembly)
+                {
+                    targetAssembly = asm;
+                    break;
+                }
+            }
+
+            if (targetAssembly == null)
+            {
+                targetAssembly = Assembly.GetCallingAssembly();
+            }
+
+            return GetPluginInfoForAssembly(targetAssembly);
+        }
+    }
+}

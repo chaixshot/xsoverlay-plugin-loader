@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="third-party\**" />
+    <EmbeddedResource Remove="third-party\**" />
+    <None Remove="third-party\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="third-party\Harmony\Lib.Harmony\Lib.Harmony.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="auto-patch.bat">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </None>
+    <None Update="auto-patch.ps1">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+  <!-- Embed 0Harmony.dll into xsoverlay-plugin-loader.dll with explicit LogicalName -->
+  <Target Name="AddEmbeddedHarmony" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <EmbeddedResource Include="$(MSBuildThisFileDirectory)third-party\Harmony\Lib.Harmony\bin\$(Configuration)\net10.0\0Harmony.dll">
+        <LogicalName>0Harmony.dll</LogicalName>
+      </EmbeddedResource>
+    </ItemGroup>
+  </Target>
+</Project>

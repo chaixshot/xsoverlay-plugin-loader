@@ -1,0 +1,4 @@
+[submodule "third-party/Harmony"]
+	path = third-party/Harmony
+	url = https://github.com/pardeike/Harmony.git
+	branch = v3
