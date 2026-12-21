@@ -26,11 +26,6 @@ namespace xsoverlay_plugin_loader
         public static bool EnableConsole { get; set; } = false;
 #endif
 
-        public static void EnsureInitialized()
-        {
-            Utils.EnsureDirectory(LogFilePath);
-        }
-
         #endregion
 
         #region Public Logging Methods
