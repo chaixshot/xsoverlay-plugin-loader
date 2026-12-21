@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -34,6 +35,7 @@ namespace xsoverlay_plugin_loader
 
         private static Assembly? origAsm;
         private static readonly HashSet<string> resolving = new(StringComparer.OrdinalIgnoreCase);
+        private static readonly ConcurrentDictionary<string, Assembly?> resolvedAssemblyCache = new(StringComparer.OrdinalIgnoreCase);
 
         public static int Main(string[] args)
         {
@@ -173,8 +175,14 @@ namespace xsoverlay_plugin_loader
             if (string.IsNullOrEmpty(simpleName))
                 return null;
 
+            if (resolvedAssemblyCache.TryGetValue(simpleName, out var cached))
+                return cached;
+
             if (string.Equals(simpleName, "XSOverlay.App", StringComparison.OrdinalIgnoreCase) && origAsm != null)
+            {
+                resolvedAssemblyCache[simpleName] = origAsm;
                 return origAsm;
+            }
 
             if (string.Equals(simpleName, "0Harmony", StringComparison.OrdinalIgnoreCase))
             {
@@ -184,7 +192,9 @@ namespace xsoverlay_plugin_loader
                 if (stream != null)
                 {
                     Logger.Info("Loaded 0Harmony from embedded resource.");
-                    return context.LoadFromStream(stream);
+                    var harmonyAsm = context.LoadFromStream(stream);
+                    resolvedAssemblyCache[simpleName] = harmonyAsm;
+                    return harmonyAsm;
                 }
 
                 string availableResources = string.Join(", ", asm.GetManifestResourceNames());
@@ -208,6 +218,7 @@ namespace xsoverlay_plugin_loader
                         try
                         {
                             var loaded = context.LoadFromAssemblyPath(candidate);
+                            resolvedAssemblyCache[simpleName] = loaded;
                             Logger.Info($"Resolved {simpleName} -> {candidate}");
                             return loaded;
                         }

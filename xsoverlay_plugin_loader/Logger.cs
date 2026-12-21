@@ -1,5 +1,6 @@
 using Microsoft.Win32.SafeHandles;
 using System;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -16,6 +17,7 @@ namespace xsoverlay_plugin_loader
         #region Properties & Settings
 
         private static readonly Lock LockState = new();
+        private static readonly ConcurrentDictionary<string, StreamWriter> LogWriters = new(StringComparer.OrdinalIgnoreCase);
         private static bool consoleInitialized;
         private static bool consoleAvailable;
 
@@ -105,6 +107,18 @@ namespace xsoverlay_plugin_loader
             return $"{prefix} {msg}";
         }
 
+        private static StreamWriter GetLogWriter(string filePath)
+        {
+            return LogWriters.GetOrAdd(filePath, path =>
+            {
+                var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
+                return new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false))
+                {
+                    AutoFlush = true
+                };
+            });
+        }
+
         private static void Write(string level, string message, ConsoleColor color)
         {
             var (_, name, _) = PluginContext.GetCallingPluginInfo();
@@ -116,7 +130,15 @@ namespace xsoverlay_plugin_loader
 
             lock (LockState)
             {
-                File.AppendAllText(LogFilePath, fileLine + Environment.NewLine);
+                try
+                {
+                    var writer = GetLogWriter(LogFilePath);
+                    writer.WriteLine(fileLine);
+                }
+                catch
+                {
+                    // Ignore disk write exceptions so runtime logging continues
+                }
 
                 if (!EnableConsole)
                     return;

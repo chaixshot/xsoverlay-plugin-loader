@@ -158,7 +158,9 @@ namespace xsoverlay_plugin_loader
                     if (!string.IsNullOrEmpty(entry.Description))
                     {
                         sb.AppendLine();
-                        foreach (string descLine in entry.Description.Replace("\r\n", "\n").Split('\n'))
+                        using var reader = new StringReader(entry.Description);
+                        string? descLine;
+                        while ((descLine = reader.ReadLine()) != null)
                             sb.AppendLine($"## {descLine}");
                     }
 

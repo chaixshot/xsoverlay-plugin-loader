@@ -93,15 +93,18 @@ namespace xsoverlay_plugin_loader
         public static (string guid, string name, string version) GetCallingPluginInfo()
         {
             Assembly? targetAssembly = null;
-            var stackTrace = new System.Diagnostics.StackTrace();
-            foreach (var frame in stackTrace.GetFrames())
+            var frames = new System.Diagnostics.StackTrace(2, false).GetFrames();
+            if (frames != null)
             {
-                var method = frame.GetMethod();
-                var asm = method?.DeclaringType?.Assembly;
-                if (asm != null && asm != typeof(PluginContext).Assembly && asm != typeof(Logger).Assembly && asm != typeof(ConfigFile).Assembly)
+                foreach (var frame in frames)
                 {
-                    targetAssembly = asm;
-                    break;
+                    var method = frame.GetMethod();
+                    var asm = method?.DeclaringType?.Assembly;
+                    if (asm != null && asm != typeof(PluginContext).Assembly && asm != typeof(Logger).Assembly && asm != typeof(ConfigFile).Assembly)
+                    {
+                        targetAssembly = asm;
+                        break;
+                    }
                 }
             }
 

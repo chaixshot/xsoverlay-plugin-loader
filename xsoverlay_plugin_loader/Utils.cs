@@ -13,18 +13,17 @@ namespace xsoverlay_plugin_loader
         /// </summary>
         public static IEnumerable<string> GetFilesRecursive(string path, string searchPattern)
         {
-            var list = new List<string>();
+            if (!Directory.Exists(path))
+                return [];
+
             try
             {
-                list.AddRange(Directory.GetFiles(path, searchPattern));
-                foreach (string subDir in Directory.GetDirectories(path))
-                    list.AddRange(GetFilesRecursive(subDir, searchPattern));
+                return Directory.EnumerateFiles(path, searchPattern, SearchOption.AllDirectories);
             }
             catch
             {
-                // Ignore IO exceptions
+                return [];
             }
-            return list;
         }
     }
 }
