@@ -235,7 +235,7 @@ namespace xsoverlay_plugin_loader
                         Logger.EnsureInitialized();
                         Logger.Info($"Found plugin: {pluginAttr.Name} v{pluginAttr.Version} ({pluginAttr.Guid}) on type {type.FullName}");
 
-                        if (TryInvokeAwakeOnType(type, out object? instance))
+                        if (TryInvokeAwakeOnType(type, pluginAttr.Guid, out object? instance))
                             return (type, instance);
                     }
                 }
@@ -249,7 +249,7 @@ namespace xsoverlay_plugin_loader
             return null;
         }
 
-        private static bool TryInvokeAwakeOnType(Type type, out object? instance)
+        private static bool TryInvokeAwakeOnType(Type type, string guid, out object? instance)
         {
             instance = null;
             const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
@@ -261,6 +261,8 @@ namespace xsoverlay_plugin_loader
                     try
                     {
                         instance = method.IsStatic ? null : Activator.CreateInstance(type);
+                        if (instance != null)
+                            PluginManager.RegisterInstance(guid, instance);
                         method.Invoke(instance, null);
                         Logger.Info($"Plugin entry {type.FullName}.Awake() executed successfully!");
                         return true;

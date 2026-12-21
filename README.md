@@ -12,6 +12,7 @@ A native C# / .NET 10 plugin loader and bootstrap framework for [XSOverlay](http
 - **Automatic Plugin Discovery**: Scans and loads all plugin `.dll` files inside the `./plugins` directory recursively.
 - **Embedded Harmony Support**: Embeds and resolves `0Harmony.dll` out-of-the-box so plugins can apply runtime patches without extra assembly dependencies.
 - **Two-Phase Lifecycle (`Awake` & `Start`)**: Invokes `Awake()` on all plugins during assembly loading, followed by `Start()` on all plugins after all assemblies are loaded.
+- **PluginManager**: Centralized plugin instance registry for discovering and interacting with loaded plugins by GUID or Type.
 - **Attribute-Driven Metadata**: Plugins declare GUID, Name, and Version using the `[XSOverlayPlugin]` attribute.
 - **Unified PluginContext**: Centralized metadata tracking across the loader, logging, and configuration services.
 - **Logger API**: Thread-safe file logging (`./plugins/logs/{guid}.log`), formatted console output, log levels (`Info`, `Warning`, `Debug`, `Error`), and debug console function key hooks (`[F1]-[F12]`).
@@ -27,7 +28,7 @@ To create a plugin for XSOverlay, reference `xsoverlay-plugin-loader.dll` and `0
 
 Plugins follow a two-phase lifecycle:
 1. **`Awake()`**: Called when the plugin DLL is first loaded. Use `Awake()` to set up singleton instances (`Instance = this;`), register configs, and apply Harmony patches.
-2. **`Start()`**: Called after **all** plugin DLLs have completed `Awake()`. Use `Start()` for cross-plugin communication.
+2. **`Start()`**: Called after **all** plugin DLLs have completed `Awake()`. Use `Start()` for cross-plugin communication or querying `PluginManager`.
 
 ### Example Plugin
 
@@ -100,6 +101,24 @@ namespace MyXSOverlayPlugin
         public void Start()
         {
             Logger.Info("Plugin Start called — safe for cross-plugin communications!");
+
+            // Example: Query another plugin and read from its XConfig class
+            if (PluginManager.TryGetPlugin("my_xsoverlay_plugin", out object otherPlugin) && otherPlugin != null)
+            {
+                // Read ConfigEntry values directly in 1 line (no manual reflection or casts needed!)
+                Type xConfigType = otherPlugin.GetType().Assembly.GetType("MyXSOverlayPlugin.XConfig");
+                string font = PluginManager.GetProperty<string>(xConfigType, "SelectedFontName", "Consolas");
+                bool isEnabled = PluginManager.GetProperty<bool>(xConfigType, "EnableFeature", true);
+                Logger.Info($"Retrieved from XConfig -> Font: {font}, Enabled: {isEnabled}");
+
+                // Retrieves the static 'Instance' property
+                object instance = PluginManager.GetProperty<object>(otherPlugin, "Instance");
+
+                // Example: Read static members/constants from another plugin's Info class
+                Type pluginInfoType = otherPlugin.GetType().Assembly.GetType("MyXSOverlayPlugin.MyPluginInfo");
+                string pluginGuid = PluginManager.GetProperty<string>(pluginInfoType, "PLUGIN_GUID", "plugin");
+                Logger.Info(pluginGuid);
+            }
         }
     }
 }
