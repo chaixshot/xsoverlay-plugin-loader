@@ -6,8 +6,19 @@ using System.Runtime.ExceptionServices;
 using System.Runtime.Loader;
 using System.Threading;
 
+[assembly: AssemblyVersion(MyPluginInfos.PLUGIN_VERSION)]
+[assembly: AssemblyFileVersion(MyPluginInfos.PLUGIN_VERSION)]
+[assembly: AssemblyInformationalVersion(MyPluginInfos.PLUGIN_VERSION)]
+
 namespace xsoverlay_plugin_loader
 {
+    public class MyPluginInfos
+    {
+        public const string PLUGIN_GUID = "xsoverlay_plugin_loader";
+        public const string PLUGIN_NAME = "XSOverlay Plugin Loader";
+        public const string PLUGIN_VERSION = "1.0.0";
+    }
+
     public class PluginLoader
     {
         private static Assembly? origAsm;
