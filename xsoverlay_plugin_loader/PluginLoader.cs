@@ -31,6 +31,11 @@ namespace xsoverlay_plugin_loader
                 WriteLog(logPath, "[xsoverlay-plugin-loader] Started (Native XSOverlay C# plugin loader).");
                 RotateLogs(Logger.LogFileDir);
 
+                PluginContext.PluginGuid = MyPluginInfos.PLUGIN_GUID;
+                PluginContext.PluginName = MyPluginInfos.PLUGIN_NAME;
+                PluginContext.PluginVersion = MyPluginInfos.PLUGIN_VERSION;
+
+                Logger.EnsureInitialized();
                 string origAppPath = Path.Combine(baseDir, "XSOverlay.App.Original.dll");
                 if (!File.Exists(origAppPath))
                 {
@@ -208,10 +213,8 @@ namespace xsoverlay_plugin_loader
                     var pluginAttr = type.GetCustomAttribute<XSOverlayPluginAttribute>();
                     if (pluginAttr != null)
                     {
-                        PluginContext.PluginName = pluginAttr.Name;
-                        PluginContext.PluginVersion = pluginAttr.Version;
-                        PluginContext.PluginGuid = pluginAttr.Guid;
                         WriteLog(logPath, $"[xsoverlay-plugin-loader] Found plugin: {pluginAttr.Name} v{pluginAttr.Version} ({pluginAttr.Guid}) on type {type.FullName}");
+                        Logger.EnsureInitialized();
 
                         if (TryInvokeEntryOnType(type, logPath))
                             return true;

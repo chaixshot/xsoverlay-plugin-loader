@@ -16,7 +16,8 @@ namespace xsoverlay_plugin_loader
         private static bool consoleInitialized;
         private static bool consoleAvailable;
 
-        public static string LogFilePath { get; set; } = "plugin.log";
+        public static string LogFileDir { get; } = Path.Combine(AppContext.BaseDirectory, "plugins", "logs");
+        public static string LogFilePath { get; set; } = Path.Combine(LogFileDir, "plugin.log");
         public static Action<ConsoleKey>? OnFunctionKeyPressed { get; set; }
 
 #if DEBUG
@@ -25,15 +26,12 @@ namespace xsoverlay_plugin_loader
         public static bool EnableConsole { get; set; } = false;
 #endif
 
-        public static void Create()
+        public static void EnsureInitialized()
         {
-            string baseDir = Path.GetDirectoryName(typeof(ConfigFile).Assembly.Location) ?? AppContext.BaseDirectory;
             var (guid, _, _) = PluginContext.GetCallingPluginInfo();
-            LogFilePath = Path.Combine(baseDir, "plugins", "logs", $"{guid}.log");
+            LogFilePath = Path.Combine(LogFileDir, $"{guid}.log");
 
             Utils.EnsureDirectory(LogFilePath);
-            if (File.Exists(LogFilePath))
-                File.Delete(LogFilePath);
         }
 
         #endregion
