@@ -16,8 +16,8 @@ namespace xsoverlay_plugin_loader
         private static bool consoleInitialized;
         private static bool consoleAvailable;
 
-        public static string LogFileDir { get; } = Path.Combine(AppContext.BaseDirectory, "plugins", "logs");
-        public static string LogFilePath { get; set; } = Path.Combine(LogFileDir, "plugin.log");
+        public static string LogFileDir => Path.Combine(PluginLoader.PluginDir, "logs");
+        public static string LogFilePath => Path.Combine(LogFileDir, $"{PluginContext.GetCallingPluginInfo().guid}.log");
         public static Action<ConsoleKey>? OnFunctionKeyPressed { get; set; }
 
 #if DEBUG
@@ -28,9 +28,6 @@ namespace xsoverlay_plugin_loader
 
         public static void EnsureInitialized()
         {
-            var (guid, _, _) = PluginContext.GetCallingPluginInfo();
-            LogFilePath = Path.Combine(LogFileDir, $"{guid}.log");
-
             Utils.EnsureDirectory(LogFilePath);
         }
 
@@ -93,10 +90,7 @@ namespace xsoverlay_plugin_loader
 
         private static void Write(string level, string message, ConsoleColor color)
         {
-            var (guid, name, _) = PluginContext.GetCallingPluginInfo();
-            string logFilePath = Path.Combine("plugins", "logs", $"{guid}.log");
-            Utils.EnsureDirectory(logFilePath);
-
+            var (_, name, _) = PluginContext.GetCallingPluginInfo();
             string timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff");
             string timestampPart = $"[{timestamp}]";
             string pluginPart = $"[{name}]";
@@ -105,7 +99,7 @@ namespace xsoverlay_plugin_loader
 
             lock (LockState)
             {
-                File.AppendAllText(logFilePath, fileLine + Environment.NewLine);
+                File.AppendAllText(LogFilePath, fileLine + Environment.NewLine);
 
                 if (!EnableConsole)
                     return;

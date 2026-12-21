@@ -23,13 +23,14 @@ namespace xsoverlay_plugin_loader
 
     public class PluginLoader
     {
+        public static string PluginDir => Path.Combine(AppContext.BaseDirectory, "plugins");
+
         private static Assembly? origAsm;
         private static readonly HashSet<string> resolving = new(StringComparer.OrdinalIgnoreCase);
 
         public static int Main(string[] args)
         {
             string baseDir = AppContext.BaseDirectory;
-            string pluginsDir = Path.Combine(baseDir, "plugins");
 
             try
             {
@@ -52,7 +53,7 @@ namespace xsoverlay_plugin_loader
                 string[] probeDirs =
                 [
                     baseDir,
-                    pluginsDir
+                    PluginDir
                 ];
 
                 AssemblyLoadContext.Default.Resolving += (context, assemblyName) => ResolveAssembly(context, assemblyName, probeDirs);
@@ -61,9 +62,9 @@ namespace xsoverlay_plugin_loader
                 Logger.Info($"Loaded original app assembly: {origAsm.FullName}");
 
                 List<string> pluginPaths = [];
-                if (Directory.Exists(pluginsDir))
+                if (Directory.Exists(PluginDir))
                 {
-                    foreach (string dll in Utils.GetFilesRecursive(pluginsDir, "*.dll"))
+                    foreach (string dll in Utils.GetFilesRecursive(PluginDir, "*.dll"))
                         pluginPaths.Add(dll);
                 }
 

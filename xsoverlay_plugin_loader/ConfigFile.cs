@@ -88,14 +88,12 @@ namespace xsoverlay_plugin_loader
         private FileSystemWatcher? watcher;
         private DateTime lastSelfWriteUtc;
 
-        public string ConfigFilePath { get; }
+        public string ConfigFileDir => Path.Combine(PluginLoader.PluginDir, "configs");
+        public string ConfigFilePath => Path.Combine(ConfigFileDir, $"{PluginContext.GetCallingPluginInfo().guid}.cfg");
         public bool SaveOnConfigSet { get; set; } = true;
 
         public ConfigFile()
         {
-            var (guid, _, _) = PluginContext.GetCallingPluginInfo();
-            ConfigFilePath = Path.Combine(AppContext.BaseDirectory, "plugins", "configs", $"{guid}.cfg");
-
             Utils.EnsureDirectory(ConfigFilePath);
 
             if (!File.Exists(ConfigFilePath))
