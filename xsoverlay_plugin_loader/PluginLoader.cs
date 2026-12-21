@@ -28,10 +28,8 @@ namespace xsoverlay_plugin_loader
 
             try
             {
-                Utils.EnsureDirectory(logPath);
-                if (File.Exists(logPath))
-                    File.Delete(logPath);
                 WriteLog(logPath, "[xsoverlay-plugin-loader] Started (Native XSOverlay C# plugin loader).");
+                RotateLogs(Logger.LogFileDir);
 
                 string origAppPath = Path.Combine(baseDir, "XSOverlay.App.Original.dll");
                 if (!File.Exists(origAppPath))
@@ -94,6 +92,50 @@ namespace xsoverlay_plugin_loader
             }
 
             return RunOriginalApp(origAsm, args, logPath);
+
+        private static void RotateLogs(string logsDir)
+        {
+            if (!Directory.Exists(logsDir))
+                return;
+
+            string[] logFiles = Directory.GetFiles(logsDir, "*.log");
+            if (logFiles.Length == 0)
+                return;
+
+            DateTime creationTime = logFiles.Select(File.GetCreationTime).Min();
+            string timestampFolder = Path.Combine(logsDir, creationTime.ToString("yyyy-MM-dd_HH.mm.ss", CultureInfo.InvariantCulture));
+            Directory.CreateDirectory(timestampFolder);
+
+            foreach (string logFile in logFiles)
+            {
+                string destFile = Path.Combine(timestampFolder, Path.GetFileName(logFile));
+                try
+                {
+                    File.Move(logFile, destFile);
+                }
+                catch
+                {
+                    // Ignore individual move errors if a file is locked
+                }
+            }
+
+            var logDirs = Directory.GetDirectories(logsDir)
+                .Select(d => new DirectoryInfo(d))
+                .OrderBy(d => d.CreationTime)
+                .ToList();
+
+            while (logDirs.Count > 10)
+            {
+                try
+                {
+                    logDirs[0].Delete(true);
+                }
+                catch
+                {
+                    // Ignore deletion errors
+                }
+                logDirs.RemoveAt(0);
+            }
         }
 
         private static Assembly? ResolveAssembly(AssemblyLoadContext context, AssemblyName assemblyName, string[] probeDirs, string logPath)
