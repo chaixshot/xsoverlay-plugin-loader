@@ -8,6 +8,9 @@ using System.Threading;
 
 namespace xsoverlay_plugin_loader
 {
+    /// <summary>
+    /// Represents a non-generic configuration entry interface.
+    /// </summary>
     public interface IConfigEntry
     {
         string Section { get; }
@@ -20,6 +23,9 @@ namespace xsoverlay_plugin_loader
         bool TrySetSerializedValue(string rawValue, bool raiseEvent);
     }
 
+    /// <summary>
+    /// Represents a strongly-typed configuration setting bound to a ConfigFile.
+    /// </summary>
     public sealed class ConfigEntry<T> : IConfigEntry
     {
         private readonly ConfigFile owner;
@@ -80,6 +86,9 @@ namespace xsoverlay_plugin_loader
         }
     }
 
+    /// <summary>
+    /// Manages type-safe configuration files with automatic persistence and live file watching.
+    /// </summary>
     public sealed class ConfigFile
     {
         private readonly Lock sync = new();

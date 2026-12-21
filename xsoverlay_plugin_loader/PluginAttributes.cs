@@ -4,26 +4,35 @@ using System.Reflection;
 
 namespace xsoverlay_plugin_loader
 {
+    /// <summary>
+    /// Identifies an XSOverlay plugin class with its GUID, Name, and Version metadata.
+    /// </summary>
     [AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = false)]
-    public class XSOverlayPluginAttribute(string guid, string name, string version) : Attribute
+    public sealed class XSOverlayPluginAttribute(string guid, string name, string version) : Attribute
     {
         public string Guid { get; } = guid;
         public string Name { get; } = name;
         public string Version { get; } = version;
     }
 
+    /// <summary>
+    /// Declares a dependency on another XSOverlay plugin by GUID.
+    /// </summary>
     [AttributeUsage(AttributeTargets.Class, Inherited = true, AllowMultiple = true)]
-    public class XSOverlayDependencyAttribute(string dependencyGuid, bool optional = false) : Attribute
+    public sealed class XSOverlayDependencyAttribute(string dependencyGuid, bool optional = false) : Attribute
     {
         public string DependencyGuid { get; } = dependencyGuid;
         public bool Optional { get; } = optional;
     }
 
+    /// <summary>
+    /// Centralized metadata tracking and resolution service across loaded assemblies.
+    /// </summary>
     public static class PluginContext
     {
-        private static string pluginName = MyPluginInfos.PLUGIN_NAME;
-        private static string pluginVersion = MyPluginInfos.PLUGIN_VERSION;
-        private static string pluginGuid = MyPluginInfos.PLUGIN_GUID;
+        private static string pluginName = PluginLoaderInfo.PLUGIN_NAME;
+        private static string pluginVersion = PluginLoaderInfo.PLUGIN_VERSION;
+        private static string pluginGuid = PluginLoaderInfo.PLUGIN_GUID;
 
         public static string PluginName
         {

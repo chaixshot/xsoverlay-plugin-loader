@@ -8,21 +8,27 @@ using System.Runtime.ExceptionServices;
 using System.Runtime.Loader;
 using xsoverlay_plugin_loader;
 
-[assembly: AssemblyVersion(MyPluginInfos.PLUGIN_VERSION)]
-[assembly: AssemblyFileVersion(MyPluginInfos.PLUGIN_VERSION)]
-[assembly: AssemblyInformationalVersion(MyPluginInfos.PLUGIN_VERSION)]
+[assembly: AssemblyVersion(PluginLoaderInfo.PLUGIN_VERSION)]
+[assembly: AssemblyFileVersion(PluginLoaderInfo.PLUGIN_VERSION)]
+[assembly: AssemblyInformationalVersion(PluginLoaderInfo.PLUGIN_VERSION)]
 
 namespace xsoverlay_plugin_loader
 {
-    [XSOverlayPlugin(MyPluginInfos.PLUGIN_GUID, MyPluginInfos.PLUGIN_NAME, MyPluginInfos.PLUGIN_VERSION)]
-    public class MyPluginInfos
+    /// <summary>
+    /// Metadata constants for the XSOverlay Plugin Loader binary.
+    /// </summary>
+    public static class PluginLoaderInfo
     {
         public const string PLUGIN_GUID = "xsoverlay_plugin_loader";
         public const string PLUGIN_NAME = "XSOverlay Plugin Loader";
         public const string PLUGIN_VERSION = "1.0.0";
     }
 
-    public class PluginLoader
+    /// <summary>
+    /// Core runtime bootstrapper and plugin assembly loader for XSOverlay.
+    /// </summary>
+    [XSOverlayPlugin(PluginLoaderInfo.PLUGIN_GUID, PluginLoaderInfo.PLUGIN_NAME, PluginLoaderInfo.PLUGIN_VERSION)]
+    public static class PluginLoader
     {
         public static string PluginDir => Path.Combine(AppContext.BaseDirectory, "plugins");
 

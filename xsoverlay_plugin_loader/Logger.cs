@@ -8,6 +8,9 @@ using System.Threading;
 
 namespace xsoverlay_plugin_loader
 {
+    /// <summary>
+    /// Thread-safe logging service for plugin output and console debugging.
+    /// </summary>
     public static class Logger
     {
         #region Properties & Settings
@@ -30,32 +33,51 @@ namespace xsoverlay_plugin_loader
 
         #region Public Logging Methods
 
+        /// <summary>
+        /// Logs an informational message.
+        /// </summary>
         public static void Info(object message, [CallerFilePath] string filePath = "")
         {
             Write("INFO", FormatMessage(message, filePath), ConsoleColor.Gray);
         }
 
+        /// <summary>
+        /// Logs a warning message.
+        /// </summary>
         public static void Warning(object message, [CallerFilePath] string filePath = "")
         {
             Write("WARN", FormatMessage(message, filePath), ConsoleColor.Yellow);
         }
 
+        /// <summary>
+        /// Logs a warning message.
+        /// </summary>
         public static void Warn(object message, [CallerFilePath] string filePath = "")
         {
             Write("WARN", FormatMessage(message, filePath), ConsoleColor.Yellow);
         }
 
+        /// <summary>
+        /// Logs a debug message.
+        /// </summary>
         public static void Debug(object message, [CallerFilePath] string filePath = "", [CallerMemberName] string memberName = "")
         {
             ArgumentNullException.ThrowIfNull(memberName);
             Write("Debug", FormatMessage(message, filePath), ConsoleColor.DarkGray);
         }
 
+        /// <summary>
+        /// Logs an error message or exception.
+        /// </summary>
         public static void Error(object message, [CallerFilePath] string filePath = "")
         {
             string formatted = message is Exception ex ? ex.ToString() : (message?.ToString() ?? string.Empty);
             Write("ERROR", FormatMessage(formatted, filePath), ConsoleColor.Red);
         }
+
+        /// <summary>
+        /// Logs an error message with an accompanying exception.
+        /// </summary>
         public static void Error(Exception ex, string message, [CallerFilePath] string filePath = "")
         {
             string formatted = string.IsNullOrWhiteSpace(message) ? ex.ToString() : $"{message}: {ex}";
