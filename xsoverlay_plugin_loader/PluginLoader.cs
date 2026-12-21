@@ -14,6 +14,7 @@ using xsoverlay_plugin_loader;
 
 namespace xsoverlay_plugin_loader
 {
+    [XSOverlayPlugin(MyPluginInfos.PLUGIN_GUID, MyPluginInfos.PLUGIN_NAME, MyPluginInfos.PLUGIN_VERSION)]
     public class MyPluginInfos
     {
         public const string PLUGIN_GUID = "xsoverlay_plugin_loader";
@@ -35,10 +36,6 @@ namespace xsoverlay_plugin_loader
             try
             {
                 RotateLogs(Logger.LogFileDir);
-
-                PluginContext.PluginGuid = MyPluginInfos.PLUGIN_GUID;
-                PluginContext.PluginName = MyPluginInfos.PLUGIN_NAME;
-                PluginContext.PluginVersion = MyPluginInfos.PLUGIN_VERSION;
 
                 Logger.EnsureInitialized();
                 Logger.Info("Started (Native XSOverlay C# plugin loader).");

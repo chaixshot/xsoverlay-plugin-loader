@@ -21,9 +21,9 @@ namespace xsoverlay_plugin_loader
 
     public static class PluginContext
     {
-        private static string pluginName = "Plugin";
-        private static string pluginVersion = "1.0.0";
-        private static string pluginGuid = "plugin";
+        private static string pluginName = MyPluginInfos.PLUGIN_NAME;
+        private static string pluginVersion = MyPluginInfos.PLUGIN_VERSION;
+        private static string pluginGuid = MyPluginInfos.PLUGIN_GUID;
 
         public static string PluginName
         {
