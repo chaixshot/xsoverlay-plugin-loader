@@ -71,18 +71,29 @@ namespace xsoverlay_plugin_loader
                 if (pluginPaths.Count > 0)
                 {
                     Logger.Info($"Discovered {pluginPaths.Count} plugin DLL(s) in ./plugins.");
+                    List<(Type type, object? instance)> activePlugins = [];
+
                     foreach (string pluginPath in pluginPaths)
                     {
                         try
                         {
                             var pluginAsm = AssemblyLoadContext.Default.LoadFromAssemblyPath(pluginPath);
                             Logger.Info($"Loading plugin assembly from {pluginPath}: {pluginAsm.FullName}");
-                            InvokePluginAwake(pluginAsm);
+                            var entry = InvokePluginAwake(pluginAsm);
+                            if (entry.HasValue)
+                                activePlugins.Add(entry.Value);
                         }
                         catch (Exception ex)
                         {
                             Logger.Info($"Failed loading plugin assembly {pluginPath}: {ex.Message}");
                         }
+                    }
+
+                    if (activePlugins.Count > 0)
+                    {
+                        Logger.Info("Invoking Start() on all loaded plugins...");
+                        foreach (var (type, instance) in activePlugins)
+                            InvokeMethodOnType(type, instance, "Start");
                     }
                 }
                 else
@@ -211,7 +222,7 @@ namespace xsoverlay_plugin_loader
             return null;
         }
 
-        private static bool InvokePluginAwake(Assembly pluginAsm)
+        private static (Type type, object? instance)? InvokePluginAwake(Assembly pluginAsm)
         {
             foreach (var typeInfo in pluginAsm.DefinedTypes)
             {
@@ -224,8 +235,8 @@ namespace xsoverlay_plugin_loader
                         Logger.EnsureInitialized();
                         Logger.Info($"Found plugin: {pluginAttr.Name} v{pluginAttr.Version} ({pluginAttr.Guid}) on type {type.FullName}");
 
-                        if (TryInvokeEntryOnType(type))
-                            return true;
+                        if (TryInvokeAwakeOnType(type, out object? instance))
+                            return (type, instance);
                     }
                 }
                 catch (Exception ex)
@@ -235,11 +246,12 @@ namespace xsoverlay_plugin_loader
             }
 
             Logger.Info($"No [XSOverlayPlugin] decorated class with Awake() executed for {pluginAsm.GetName().Name}.");
-            return false;
+            return null;
         }
 
-        private static bool TryInvokeEntryOnType(Type type)
+        private static bool TryInvokeAwakeOnType(Type type, out object? instance)
         {
+            instance = null;
             const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
             foreach (var method in type.GetMethods(flags))
             {
@@ -248,7 +260,7 @@ namespace xsoverlay_plugin_loader
                     Logger.Info($"Found Awake() in {type.FullName}, invoking...");
                     try
                     {
-                        object? instance = method.IsStatic ? null : Activator.CreateInstance(type);
+                        instance = method.IsStatic ? null : Activator.CreateInstance(type);
                         method.Invoke(instance, null);
                         Logger.Info($"Plugin entry {type.FullName}.Awake() executed successfully!");
                         return true;
@@ -262,6 +274,37 @@ namespace xsoverlay_plugin_loader
                     catch (Exception ex)
                     {
                         Logger.Info($"Exception invoking {type.FullName}.Awake(): {ex}");
+                        return false;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static bool InvokeMethodOnType(Type type, object? instance, string methodName)
+        {
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+            foreach (var method in type.GetMethods(flags))
+            {
+                if (method.Name == methodName && method.GetParameters().Length == 0)
+                {
+                    Logger.Info($"Found {methodName}() in {type.FullName}, invoking...");
+                    try
+                    {
+                        object? targetInstance = method.IsStatic ? null : instance;
+                        method.Invoke(targetInstance, null);
+                        Logger.Info($"Plugin entry {type.FullName}.{methodName}() executed successfully!");
+                        return true;
+                    }
+                    catch (TargetInvocationException tie)
+                    {
+                        Exception realEx = tie.InnerException ?? tie;
+                        Logger.Info($"Exception invoking {type.FullName}.{methodName}(): {realEx}");
+                        return false;
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.Info($"Exception invoking {type.FullName}.{methodName}(): {ex}");
                         return false;
                     }
                 }

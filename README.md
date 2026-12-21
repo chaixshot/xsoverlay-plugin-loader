@@ -11,6 +11,7 @@ A native C# / .NET 10 plugin loader and bootstrap framework for [XSOverlay](http
 - **Native C# Bootstrap**: Replaces `XSOverlay.App.dll` at runtime and safely chain-loads the original `XSOverlay.App.Original.dll`.
 - **Automatic Plugin Discovery**: Scans and loads all plugin `.dll` files inside the `./plugins` directory recursively.
 - **Embedded Harmony Support**: Embeds and resolves `0Harmony.dll` out-of-the-box so plugins can apply runtime patches without extra assembly dependencies.
+- **Two-Phase Lifecycle (`Awake` & `Start`)**: Invokes `Awake()` on all plugins during assembly loading, followed by `Start()` on all plugins after all assemblies are loaded.
 - **Attribute-Driven Metadata**: Plugins declare GUID, Name, and Version using the `[XSOverlayPlugin]` attribute.
 - **Unified PluginContext**: Centralized metadata tracking across the loader, logging, and configuration services.
 - **Logger API**: Thread-safe file logging (`./plugins/logs/{guid}.log`), formatted console output, log levels (`Info`, `Warning`, `Debug`, `Error`), and debug console function key hooks (`[F1]-[F12]`).
@@ -22,9 +23,16 @@ A native C# / .NET 10 plugin loader and bootstrap framework for [XSOverlay](http
 
 To create a plugin for XSOverlay, reference `xsoverlay-plugin-loader.dll` and `0Harmony.dll` in your C# project.
 
+### Lifecycle Overview
+
+Plugins follow a two-phase lifecycle:
+1. **`Awake()`**: Called when the plugin DLL is first loaded. Use `Awake()` to set up singleton instances (`Instance = this;`), register configs, and apply Harmony patches.
+2. **`Start()`**: Called after **all** plugin DLLs have completed `Awake()`. Use `Start()` for cross-plugin communication.
+
 ### Example Plugin
 
 ```csharp
+using System;
 using HarmonyLib;
 using xsoverlay_plugin_loader;
 
@@ -32,22 +40,46 @@ namespace MyXSOverlayPlugin
 {
     public static class MyPluginInfo
     {
-        public const string GUID = "com.author.myplugin";
+        public const string GUID = "my_xsoverlay_plugin";
         public const string NAME = "My XSOverlay Plugin";
         public const string VERSION = "1.0.0";
+    }
+
+    public class XConfig
+    {
+        public static ConfigFile Config { get; private set; }
+
+        public static ConfigEntry<bool> EnableFeature;
+        public static ConfigEntry<string> SelectedFontName;
+
+        public static void Init()
+        {
+            Config = new ConfigFile() { SaveOnConfigSet = false };
+
+            EnableFeature = Config.Bind("General", "EnableFeature", true, "Enable or disable feature");
+            SelectedFontName = Config.Bind("General", "SelectedFontName", "Consolas", "Target font family name");
+
+            Config.WriteToDisk();
+            Config.SaveOnConfigSet = true;
+            Config.StartWatching();
+            Logger.Info($"Loaded config from {Config.ConfigFilePath}");
+        }
     }
 
     [XSOverlayPlugin(MyPluginInfo.GUID, MyPluginInfo.NAME, MyPluginInfo.VERSION)]
     public class Plugin
     {
         private static readonly Harmony harmony = new(MyPluginInfo.GUID);
-        public static ConfigFile Config { get; private set; }
+        public static Plugin Instance { get; private set; }
 
-        public static void Awake()
+        // Phase 1: Set up singleton, configuration, logging & Harmony patches
+        public void Awake()
         {
-            // Initialize logging (automatically uses metadata from [XSOverlayPlugin])
-            Logger.Create();
-            Logger.Info("Plugin initialization started!");
+            Instance = this;
+            Logger.Info("Plugin Awake started!");
+
+            // Initialize XConfig (automatically binds to ./plugins/configs/{guid}.cfg)
+            XConfig.Init();
 
             // Handle console function keys (F1-F12)
             Logger.OnFunctionKeyPressed = key =>
@@ -58,15 +90,16 @@ namespace MyXSOverlayPlugin
                 }
             };
 
-            // Initialize configuration (automatically binds to ./plugins/configs/{guid}.cfg)
-            Config = new ConfigFile();
-            var enableFeature = Config.Bind("General", "EnableFeature", true, "Enable or disable feature");
-            Config.StartWatching();
-
             // Apply Harmony patches
             harmony.PatchAll();
 
-            Logger.Info("Plugin loaded successfully!");
+            Logger.Info("Plugin Awake completed!");
+        }
+
+        // Phase 2: Guaranteed that ALL plugins completed Awake()
+        public void Start()
+        {
+            Logger.Info("Plugin Start called — safe for cross-plugin communications!");
         }
     }
 }
@@ -85,10 +118,10 @@ XSOverlay\Modules\ApplicationCore\
 └── plugins\
     ├── MyPlugin.dll               # Plugin assemblies
     ├── configs\
-    │   └── com.author.myplugin.cfg# Auto-generated configuration files
+    │   └── my_xsoverlay_plugin.cfg# Auto-generated configuration files
     └── logs\
         ├── xsoverlay_plugin_loader.log # Loader execution log
-        └── com.author.myplugin.log    # Plugin log files
+        └── my_xsoverlay_plugin.log    # Plugin log files
 ```
 
 ---
