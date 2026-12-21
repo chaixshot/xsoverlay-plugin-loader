@@ -93,9 +93,8 @@ namespace xsoverlay_plugin_loader
 
         public ConfigFile()
         {
-            string baseDir = Path.GetDirectoryName(typeof(ConfigFile).Assembly.Location) ?? AppContext.BaseDirectory;
             var (guid, _, _) = PluginContext.GetCallingPluginInfo();
-            ConfigFilePath = Path.Combine(baseDir, "plugins", "configs", $"{guid}.cfg");
+            ConfigFilePath = Path.Combine(AppContext.BaseDirectory, "plugins", "configs", $"{guid}.cfg");
 
             Utils.EnsureDirectory(ConfigFilePath);
 

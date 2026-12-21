@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.ExceptionServices;
 using System.Runtime.Loader;
-using System.Threading;
+using xsoverlay_plugin_loader;
 
 [assembly: AssemblyVersion(MyPluginInfos.PLUGIN_VERSION)]
 [assembly: AssemblyFileVersion(MyPluginInfos.PLUGIN_VERSION)]
@@ -23,23 +25,14 @@ namespace xsoverlay_plugin_loader
     {
         private static Assembly? origAsm;
         private static readonly HashSet<string> resolving = new(StringComparer.OrdinalIgnoreCase);
-        private static readonly Lock logLock = new();
-
-        private static void WriteLog(string logPath, string message)
-        {
-            lock (logLock)
-                File.AppendAllText(logPath, message + "\n");
-        }
 
         public static int Main(string[] args)
         {
             string baseDir = AppContext.BaseDirectory;
             string pluginsDir = Path.Combine(baseDir, "plugins");
-            string logPath = Path.Combine(pluginsDir, "logs", "xsoverlay_plugin_loader.log");
 
             try
             {
-                WriteLog(logPath, "[xsoverlay-plugin-loader] Started (Native XSOverlay C# plugin loader).");
                 RotateLogs(Logger.LogFileDir);
 
                 PluginContext.PluginGuid = MyPluginInfos.PLUGIN_GUID;
@@ -47,10 +40,12 @@ namespace xsoverlay_plugin_loader
                 PluginContext.PluginVersion = MyPluginInfos.PLUGIN_VERSION;
 
                 Logger.EnsureInitialized();
+                Logger.Info("Started (Native XSOverlay C# plugin loader).");
+
                 string origAppPath = Path.Combine(baseDir, "XSOverlay.App.Original.dll");
                 if (!File.Exists(origAppPath))
                 {
-                    WriteLog(logPath, $"[xsoverlay-plugin-loader] ERROR: XSOverlay.App.Original.dll not found at {origAppPath}");
+                    Logger.Error($"XSOverlay.App.Original.dll not found at {origAppPath}");
                     return 1;
                 }
 
@@ -60,10 +55,10 @@ namespace xsoverlay_plugin_loader
                     pluginsDir
                 ];
 
-                AssemblyLoadContext.Default.Resolving += (context, assemblyName) => ResolveAssembly(context, assemblyName, probeDirs, logPath);
+                AssemblyLoadContext.Default.Resolving += (context, assemblyName) => ResolveAssembly(context, assemblyName, probeDirs);
 
                 origAsm = AssemblyLoadContext.Default.LoadFromAssemblyPath(origAppPath);
-                WriteLog(logPath, $"[xsoverlay-plugin-loader] Loaded original app assembly: {origAsm.FullName}");
+                Logger.Info($"Loaded original app assembly: {origAsm.FullName}");
 
                 List<string> pluginPaths = [];
                 if (Directory.Exists(pluginsDir))
@@ -74,40 +69,41 @@ namespace xsoverlay_plugin_loader
 
                 if (pluginPaths.Count > 0)
                 {
-                    WriteLog(logPath, $"[xsoverlay-plugin-loader] Discovered {pluginPaths.Count} plugin DLL(s) in ./plugins.");
+                    Logger.Info($"Discovered {pluginPaths.Count} plugin DLL(s) in ./plugins.");
                     foreach (string pluginPath in pluginPaths)
                     {
                         try
                         {
                             var pluginAsm = AssemblyLoadContext.Default.LoadFromAssemblyPath(pluginPath);
-                            WriteLog(logPath, $"[xsoverlay-plugin-loader] Loading plugin assembly from {pluginPath}: {pluginAsm.FullName}");
-                            InvokePluginAwake(pluginAsm, logPath);
+                            Logger.Info($"Loading plugin assembly from {pluginPath}: {pluginAsm.FullName}");
+                            InvokePluginAwake(pluginAsm);
                         }
                         catch (Exception ex)
                         {
-                            WriteLog(logPath, $"[xsoverlay-plugin-loader] Failed loading plugin assembly {pluginPath}: {ex.Message}");
+                            Logger.Info($"Failed loading plugin assembly {pluginPath}: {ex.Message}");
                         }
                     }
                 }
                 else
                 {
-                    WriteLog(logPath, "[xsoverlay-plugin-loader] No plugin DLLs found in ./plugins.");
+                    Logger.Info("No plugin DLLs found in ./plugins.");
                 }
             }
             catch (Exception ex)
             {
-                WriteLog(logPath, $"[xsoverlay-plugin-loader] Exception: {ex}");
+                Logger.Info($"Exception: {ex}");
                 if (ex.GetType().GetProperty("LoaderExceptions")?.GetValue(ex) is Array loaderExceptions)
                 {
                     foreach (object? loaderEx in loaderExceptions)
                     {
                         if (loaderEx != null)
-                            WriteLog(logPath, $"[xsoverlay-plugin-loader]   LoaderException: {loaderEx}");
+                            Logger.Info($"  LoaderException: {loaderEx}");
                     }
                 }
             }
 
-            return RunOriginalApp(origAsm, args, logPath);
+            return RunOriginalApp(origAsm, args);
+        }
 
         private static void RotateLogs(string logsDir)
         {
@@ -154,7 +150,7 @@ namespace xsoverlay_plugin_loader
             }
         }
 
-        private static Assembly? ResolveAssembly(AssemblyLoadContext context, AssemblyName assemblyName, string[] probeDirs, string logPath)
+        private static Assembly? ResolveAssembly(AssemblyLoadContext context, AssemblyName assemblyName, string[] probeDirs)
         {
             string? simpleName = assemblyName.Name;
             if (string.IsNullOrEmpty(simpleName))
@@ -170,12 +166,12 @@ namespace xsoverlay_plugin_loader
 
                 if (stream != null)
                 {
-                    WriteLog(logPath, "[xsoverlay-plugin-loader] Loaded 0Harmony from embedded resource.");
+                    Logger.Info("Loaded 0Harmony from embedded resource.");
                     return context.LoadFromStream(stream);
                 }
 
                 string availableResources = string.Join(", ", asm.GetManifestResourceNames());
-                WriteLog(logPath, $"[xsoverlay-plugin-loader] WARNING: 0Harmony embedded resource not found! Available resources: [{availableResources}]");
+                Logger.Warning($"0Harmony embedded resource not found! Available resources: [{availableResources}]");
             }
 
             lock (resolving)
@@ -195,12 +191,12 @@ namespace xsoverlay_plugin_loader
                         try
                         {
                             var loaded = context.LoadFromAssemblyPath(candidate);
-                            WriteLog(logPath, $"[xsoverlay-plugin-loader] Resolved {simpleName} -> {candidate}");
+                            Logger.Info($"Resolved {simpleName} -> {candidate}");
                             return loaded;
                         }
                         catch (Exception ex)
                         {
-                            WriteLog(logPath, $"[xsoverlay-plugin-loader] Failed resolving {candidate}: {ex.Message}");
+                            Logger.Info($"Failed resolving {candidate}: {ex.Message}");
                         }
                     }
                 }
@@ -214,7 +210,7 @@ namespace xsoverlay_plugin_loader
             return null;
         }
 
-        private static bool InvokePluginAwake(Assembly pluginAsm, string logPath)
+        private static bool InvokePluginAwake(Assembly pluginAsm)
         {
             foreach (var typeInfo in pluginAsm.DefinedTypes)
             {
@@ -224,47 +220,47 @@ namespace xsoverlay_plugin_loader
                     var pluginAttr = type.GetCustomAttribute<XSOverlayPluginAttribute>();
                     if (pluginAttr != null)
                     {
-                        WriteLog(logPath, $"[xsoverlay-plugin-loader] Found plugin: {pluginAttr.Name} v{pluginAttr.Version} ({pluginAttr.Guid}) on type {type.FullName}");
                         Logger.EnsureInitialized();
+                        Logger.Info($"Found plugin: {pluginAttr.Name} v{pluginAttr.Version} ({pluginAttr.Guid}) on type {type.FullName}");
 
-                        if (TryInvokeEntryOnType(type, logPath))
+                        if (TryInvokeEntryOnType(type))
                             return true;
                     }
                 }
                 catch (Exception ex)
                 {
-                    WriteLog(logPath, $"[xsoverlay-plugin-loader] Type inspection exception in {pluginAsm.GetName().Name}: {ex.Message}");
+                    Logger.Info($"Type inspection exception in {pluginAsm.GetName().Name}: {ex.Message}");
                 }
             }
 
-            WriteLog(logPath, $"[xsoverlay-plugin-loader] No [XSOverlayPlugin] decorated class with Awake() executed for {pluginAsm.GetName().Name}.");
+            Logger.Info($"No [XSOverlayPlugin] decorated class with Awake() executed for {pluginAsm.GetName().Name}.");
             return false;
         }
 
-        private static bool TryInvokeEntryOnType(Type type, string logPath)
+        private static bool TryInvokeEntryOnType(Type type)
         {
             const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
             foreach (var method in type.GetMethods(flags))
             {
                 if (method.Name == "Awake" && method.GetParameters().Length == 0)
                 {
-                    WriteLog(logPath, $"[xsoverlay-plugin-loader] Found Awake() in {type.FullName}, invoking...");
+                    Logger.Info($"Found Awake() in {type.FullName}, invoking...");
                     try
                     {
                         object? instance = method.IsStatic ? null : Activator.CreateInstance(type);
                         method.Invoke(instance, null);
-                        WriteLog(logPath, $"[xsoverlay-plugin-loader] Plugin entry {type.FullName}.Awake() executed successfully!");
+                        Logger.Info($"Plugin entry {type.FullName}.Awake() executed successfully!");
                         return true;
                     }
                     catch (TargetInvocationException tie)
                     {
                         Exception realEx = tie.InnerException ?? tie;
-                        WriteLog(logPath, $"[xsoverlay-plugin-loader] Exception invoking {type.FullName}.Awake(): {realEx}");
+                        Logger.Info($"Exception invoking {type.FullName}.Awake(): {realEx}");
                         return false;
                     }
                     catch (Exception ex)
                     {
-                        WriteLog(logPath, $"[xsoverlay-plugin-loader] Exception invoking {type.FullName}.Awake(): {ex}");
+                        Logger.Info($"Exception invoking {type.FullName}.Awake(): {ex}");
                         return false;
                     }
                 }
@@ -272,11 +268,11 @@ namespace xsoverlay_plugin_loader
             return false;
         }
 
-        private static int RunOriginalApp(Assembly? origAsm, string[] args, string logPath)
+        private static int RunOriginalApp(Assembly? origAsm, string[] args)
         {
             if (origAsm == null)
             {
-                WriteLog(logPath, "[xsoverlay-plugin-loader] ERROR: Original assembly not loaded.");
+                Logger.Error("Original assembly not loaded.");
                 return 1;
             }
 
@@ -286,24 +282,24 @@ namespace xsoverlay_plugin_loader
 
                 if (entryPoint == null)
                 {
-                    WriteLog(logPath, "[xsoverlay-plugin-loader] ERROR: Original entry point not found!");
+                    Logger.Error("Original entry point not found!");
                     return 1;
                 }
 
-                WriteLog(logPath, $"[xsoverlay-plugin-loader] Invoking original entry point {entryPoint.DeclaringType?.FullName}.{entryPoint.Name}...");
+                Logger.Info($"Invoking original entry point {entryPoint.DeclaringType?.FullName}.{entryPoint.Name}...");
                 object?[]? invokeArgs = entryPoint.GetParameters().Length == 0 ? null : [args];
                 object? result = entryPoint.Invoke(null, invokeArgs);
                 return result is int exitCode ? exitCode : 0;
             }
             catch (TargetInvocationException tie) when (tie.InnerException != null)
             {
-                WriteLog(logPath, $"[xsoverlay-plugin-loader] Original app threw exception: {tie.InnerException}");
+                Logger.Info($"Original app threw exception: {tie.InnerException}");
                 ExceptionDispatchInfo.Capture(tie.InnerException).Throw();
                 return 1;
             }
             catch (Exception ex)
             {
-                WriteLog(logPath, $"[xsoverlay-plugin-loader] Chain-load Exception: {ex}");
+                Logger.Info($"Chain-load Exception: {ex}");
                 return 1;
             }
         }

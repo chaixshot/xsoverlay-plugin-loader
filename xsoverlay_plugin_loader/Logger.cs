@@ -94,8 +94,7 @@ namespace xsoverlay_plugin_loader
         private static void Write(string level, string message, ConsoleColor color)
         {
             var (guid, name, _) = PluginContext.GetCallingPluginInfo();
-            string baseDir = Path.GetDirectoryName(typeof(ConfigFile).Assembly.Location) ?? AppContext.BaseDirectory;
-            string logFilePath = Path.Combine(baseDir, "plugins", "logs", $"{guid}.log");
+            string logFilePath = Path.Combine("plugins", "logs", $"{guid}.log");
             Utils.EnsureDirectory(logFilePath);
 
             string timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff");
