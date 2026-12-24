@@ -35,12 +35,12 @@ function Write-Log {
     $resolvedType = $Type
     if ($Message -match '\[(INFO|WARN|WARNING|ERROR|SUCCESS)\]') {
         $resolvedType = switch ($Matches[1].ToUpperInvariant()) {
-            "INFO"    { "Info" }
-            "WARN"    { "Warning" }
+            "INFO" { "Info" }
+            "WARN" { "Warning" }
             "WARNING" { "Warning" }
-            "ERROR"   { "Error" }
+            "ERROR" { "Error" }
             "SUCCESS" { "Success" }
-            default   { $Matches[1] }
+            default { $Matches[1] }
         }
     }
 
@@ -48,21 +48,26 @@ function Write-Log {
         -replace '(?m)^\s*\d{2}:\d{2}:\d{2}\.\d{3}\s*', '' `
         -replace '\[(INFO|WARN|WARNING|ERROR|SUCCESS)\]', ''
 
+    $lines = $cleanMessage -split '\r?\n'
+
     if ([string]::IsNullOrWhiteSpace($resolvedType)) {
-        [Console]::Write("`n $cleanMessage")
-    }
-    else {
+        foreach ($line in $lines) {
+            [Console]::Write("`n $line")
+        }
+    } else {
         $badgeColor = switch ($resolvedType) {
-            "Success"     { $Colors.Green }
-            "Warning"     { $Colors.Yellow }
-            "Error"       { $Colors.Red }
-            "Action"      { $Colors.Magenta }
+            "Success" { $Colors.Green }
+            "Warning" { $Colors.Yellow }
+            "Error" { $Colors.Red }
+            "Action" { $Colors.Magenta }
             "Interactive" { $Colors.BrightAmber }
-            default       { $Colors.Gray }
+            default { $Colors.Gray }
         }
 
         $label = if ($resolvedType -eq "Interactive") { ">> Interactive <<" } else { $resolvedType }
-        [Console]::Write("`n ${badgeColor}[$label] $($Colors.Reset)$cleanMessage")
+        foreach ($line in $lines) {
+            [Console]::Write("`n ${badgeColor}[$label] $($Colors.Reset)$line")
+        }
     }
 
     [Console]::ResetColor()
@@ -197,8 +202,7 @@ function Select-XSOverlayFolder {
             throw "Folder selection cancelled."
         }
         return $dialog.SelectedPath
-    }
-    finally {
+    } finally {
         $dialog.Dispose()
     }
 }
@@ -214,92 +218,107 @@ try {
     Write-Log -Message "Starting XSOverlay Plugin Loader deployment..." -Type "Info"
 
     $targetDir = $null
+
+    # Auto XSOverlay folder
     $detectedRoot = Get-XSOverlayInstallPath
 
     if ($detectedRoot) {
         $targetDir = Resolve-XSOverlayTargetDir -SelectedPath $detectedRoot
         if ($targetDir) {
-            Write-Log -Message "Auto-detected XSOverlay installation: $($Colors.Cyan)$detectedRoot$($Colors.Reset)" -Type "Success"
-            Write-Log -Message "Resolved target directory: $($Colors.Cyan)$targetDir$($Colors.Reset)" -Type "Info"
+            Write-Log -Message "XSOverlay installation detected: $($Colors.Cyan)$detectedRoot$($Colors.Reset)" -Type "Success"
         }
     }
 
-    if (-not $targetDir) {
-        $promptText = "Please select the XSOverlay folder (e.g. D:\Steam\steamapps\common\XSOverlay_Beta)."
-        Write-Log -Message "Could not automatically detect XSOverlay installation." -Type "Warning"
-        Write-Log -Message $promptText -Type "Interactive"
+    # Manual XSOverlay folder
+    & {
+        if (-not $targetDir) {
+            $promptText = "Please select the installed XSOverlay folder (e.g. $($Colors.Cyan)D:\Steam\steamapps\common\XSOverlay$($Colors.Reset))."
+            Write-Log -Message "Could not detected XSOverlay installation." -Type "Warning"
+            Write-Log -Message $promptText -Type "Interactive"
 
-        while (-not $targetDir) {
-            $selectedRoot = Select-XSOverlayFolder -Description $promptText
-            $targetDir = Resolve-XSOverlayTargetDir -SelectedPath $selectedRoot
+            while (-not $targetDir) {
+                $selectedRoot = Select-XSOverlayFolder -Description $promptText
+                $targetDir = Resolve-XSOverlayTargetDir -SelectedPath $selectedRoot
 
-            if ($targetDir) {
-                Write-Log -Message "Selected target directory: $($Colors.Cyan)$targetDir$($Colors.Reset)" -Type "Success"
-            }
-            else {
-                Write-Log -Message "Invalid XSOverlay folder: '$selectedRoot' (missing Modules\ApplicationCore)." -Type "Error"
+                if ($targetDir) {
+                    Write-Log -Message "Selected target directory: $($Colors.Cyan)$targetDir$($Colors.Reset)" -Type "Success"
+                } else {
+                    Write-Log -Message "Invalid XSOverlay folder: $($Colors.Cyan)$selectedRoot$($Colors.Reset)." -Type "Error"
+                }
             }
         }
     }
 
     # Deploy plugins
-    $pluginsSource = Join-Path -Path $scriptDir -ChildPath "plugins"
-    $pluginsTarget = Join-Path -Path $targetDir -ChildPath "plugins"
+    & {
+        $pluginsSource = Join-Path -Path $scriptDir -ChildPath "plugins"
+        $pluginsTarget = Join-Path -Path $targetDir -ChildPath "plugins"
 
-    if (Test-Path -LiteralPath $pluginsSource) {
-        New-Item -ItemType Directory -Force -Path $pluginsTarget | Out-Null
-        Copy-Item -Path (Join-Path -Path $pluginsSource -ChildPath "*") -Destination $pluginsTarget -Recurse -Force
-        Write-Log -Message "Deployed plugins folder -> $pluginsTarget" -Type "Success"
-    }
-    else {
-        Write-Log -Message "Plugins folder not found at $pluginsSource" -Type "Warning"
+        if (Test-Path -LiteralPath $pluginsSource) {
+            Write-Log -Message "Depolying plugins folder..." -Type "Action"
+            New-Item -ItemType Directory -Force -Path $pluginsTarget | Out-Null
+            Copy-Item -Path (Join-Path -Path $pluginsSource -ChildPath "*") -Destination $pluginsTarget -Recurse -Force
+        } else {
+            throw "Plugins folder not found"
+        }
     }
 
     # Stop running processes
-    Write-Log -Message "Stopping running XSOverlay processes..." -Type "Action"
-    Get-Process -Name "*XSOverlay*" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-    Get-Process -Name "Vuplex WebView" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-    Start-Sleep -Seconds 1
+    & {
+        Write-Log -Message "Stopping running XSOverlay processes..." -Type "Action"
+        Get-Process -Name "*XSOverlay*" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+        Get-Process -Name "Vuplex WebView" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Seconds 1
+    }
 
-    # Copy untrimmed .NET 10 runtime DLLs if installed
-    $netCoreBase = Join-Path -Path $env:ProgramFiles -ChildPath "dotnet\shared\Microsoft.NETCore.App"
-    if (Test-Path -LiteralPath $netCoreBase) {
-        $latestNet10 = Get-ChildItem -Path $netCoreBase -Directory -Filter "10.0.*" -ErrorAction SilentlyContinue |
-            Sort-Object -Property { [version]($_.Name -replace '-.*$', '') } -Descending |
-            Select-Object -First 1
+    # Copy untrimmed .NET 10 runtime DLLs
+    & {
+        $dotnetDownloadUrl = "https://dotnet.microsoft.com/en-us/download/dotnet/10.0"
+        $netCoreBase = Join-Path -Path $env:ProgramFiles -ChildPath "dotnet\shared\Microsoft.NETCore.App"
 
-        if ($latestNet10) {
-            Write-Log -Message "Copying untrimmed .NET 10 runtime DLLs to $targetDir..." -Type "Info"
-            Copy-Item -Path (Join-Path -Path $latestNet10.FullName -ChildPath "*.dll") -Destination $targetDir -Force
+        if (-not (Test-Path -LiteralPath $netCoreBase)) {
+            throw ".NET 10 runtime is not installed.`nDownload it from: $($Colors.Cyan)$dotnetDownloadUrl$($Colors.Reset)`nOr run Terminal: $($Colors.Green)winget install -e --id Microsoft.DotNet.Runtime.10$($Colors.Reset)"
         }
+
+        $latestNet10 = Get-ChildItem -Path $netCoreBase -Directory -Filter "10.0.*" -ErrorAction SilentlyContinue |
+        Sort-Object -Property { [version]($_.Name -replace '-.*$', '') } -Descending |
+        Select-Object -First 1
+
+        if (-not $latestNet10) {
+            throw ".NET 10 runtime is not installed.`nDownload it from: $($Colors.Cyan)$dotnetDownloadUrl$($Colors.Reset)`nOr run Terminal: $($Colors.Green)winget install -e --id Microsoft.DotNet.Runtime.10$($Colors.Reset)"
+        }
+
+        Write-Log -Message "Depolying untrimmed $($Colors.Green).NET $($latestNet10.Name)$($Colors.Reset) runtime DLLs..." -Type "Action"
+        Copy-Item -Path (Join-Path -Path $latestNet10.FullName -ChildPath "*.dll") -Destination $targetDir -Force
     }
 
     # Patch XSOverlay.App.dll
-    $loaderSourceDll = Join-Path -Path $scriptDir -ChildPath "XSOverlay.App.dll"
-    if (-not (Test-Path -LiteralPath $loaderSourceDll)) {
-        throw "Plugin loader binary not found at $loaderSourceDll"
-    }
-
-    $targetAppDll = Join-Path -Path $targetDir -ChildPath "XSOverlay.App.dll"
-    $backupAppDll = Join-Path -Path $targetDir -ChildPath "XSOverlay.App.Original.dll"
-
-    if (Test-Path -LiteralPath $targetAppDll) {
-        $currentAssemblyName = [System.Reflection.AssemblyName]::GetAssemblyName($targetAppDll).Name
-        if ($currentAssemblyName -ne "xsoverlay-plugin-loader") {
-            Copy-Item -LiteralPath $targetAppDll -Destination $backupAppDll -Force
-            Write-Log -Message "Backed up original XSOverlay.App.dll -> XSOverlay.App.Original.dll" -Type "Info"
+    & {
+        $loaderSourceDll = Join-Path -Path $scriptDir -ChildPath "XSOverlay.App.dll"
+        if (-not (Test-Path -LiteralPath $loaderSourceDll)) {
+            throw "Plugin loader binary not found."
         }
+        
+        $targetAppDll = Join-Path -Path $targetDir -ChildPath "XSOverlay.App.dll"
+        $backupAppDll = Join-Path -Path $targetDir -ChildPath "XSOverlay.App.Original.dll"
+        
+        if (Test-Path -LiteralPath $targetAppDll) {
+            $currentAssemblyName = [System.Reflection.AssemblyName]::GetAssemblyName($targetAppDll).Name
+            if ($currentAssemblyName -ne "xsoverlay-plugin-loader") {
+                Write-Log -Message "Changing $($Colors.Cyan)XSOverlay.App.dll$($Colors.Reset) -> $($Colors.Cyan)XSOverlay.App.Original.dll$($Colors.Reset)" -Type "Action"
+                Copy-Item -LiteralPath $targetAppDll -Destination $backupAppDll -Force
+            }
+        }
+        
+        Write-Log -Message "Replacing $($Colors.Cyan)XSOverlay.App.dll$($Colors.Reset) with plugin loader binary." -Type "Action"
+        Copy-Item -LiteralPath $loaderSourceDll -Destination $targetAppDll -Force
     }
 
-    Copy-Item -LiteralPath $loaderSourceDll -Destination $targetAppDll -Force
-    Write-Log -Message "Replaced XSOverlay.App.dll with plugin loader binary." -Type "Success"
-    Write-Log -Message "XSOverlay Plugin Loader deployment completed successfully!" -Type "Success"
-}
-catch {
+    Write-Log -Message "XSOverlay Plugin Loader deployment completed successfully!" -Type "Success" 
+} catch {
     $hadError = $true
     Write-Log -Message $_.Exception.Message -Type "Error"
-}
-finally {
+} finally {
     if ($hadError) {
         Wait-ForEnter
     }
